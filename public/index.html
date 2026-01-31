@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LLM Tracker</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0d1117;
+      color: #c9d1d9;
+      min-height: 100vh;
+    }
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #30363d;
+    }
+    h1 {
+      font-size: 24px;
+      font-weight: 600;
+      color: #f0f6fc;
+    }
+    .badge {
+      background: #238636;
+      color: white;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+    .panel {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .panel-header {
+      padding: 16px;
+      border-bottom: 1px solid #30363d;
+      font-weight: 600;
+      color: #f0f6fc;
+    }
+    .panel-content {
+      padding: 0;
+      max-height: 70vh;
+      overflow-y: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th, td {
+      padding: 12px 16px;
+      text-align: left;
+      border-bottom: 1px solid #21262d;
+    }
+    th {
+      background: #0d1117;
+      font-weight: 500;
+      color: #8b949e;
+      font-size: 12px;
+      text-transform: uppercase;
+    }
+    tr:hover {
+      background: #1f2937;
+      cursor: pointer;
+    }
+    tr.selected {
+      background: #1f6feb33;
+    }
+    .status {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 8px;
+    }
+    .status.success { background: #3fb950; }
+    .status.error { background: #f85149; }
+    .status.running { background: #d29922; animation: pulse 1.5s infinite; }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+    .span-type {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 500;
+      text-transform: uppercase;
+    }
+    .span-type.llm { background: #388bfd33; color: #58a6ff; }
+    .span-type.tool { background: #a371f733; color: #bc8cff; }
+    .span-type.retrieval { background: #3fb95033; color: #56d364; }
+    .span-type.custom { background: #8b949e33; color: #8b949e; }
+    .span-item {
+      padding: 12px 16px;
+      border-bottom: 1px solid #21262d;
+    }
+    .span-item:hover {
+      background: #1f2937;
+    }
+    .span-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    .span-name {
+      font-weight: 500;
+      color: #f0f6fc;
+    }
+    .span-meta {
+      display: flex;
+      gap: 16px;
+      font-size: 12px;
+      color: #8b949e;
+    }
+    .empty-state {
+      padding: 40px;
+      text-align: center;
+      color: #8b949e;
+    }
+    .detail-section {
+      padding: 16px;
+      border-bottom: 1px solid #21262d;
+    }
+    .detail-section:last-child {
+      border-bottom: none;
+    }
+    .detail-label {
+      font-size: 12px;
+      color: #8b949e;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+    }
+    .detail-value {
+      background: #0d1117;
+      padding: 12px;
+      border-radius: 6px;
+      font-family: 'Monaco', 'Menlo', monospace;
+      font-size: 13px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .tokens {
+      color: #58a6ff;
+    }
+    .latency {
+      color: #d29922;
+    }
+    .refresh-btn {
+      background: #21262d;
+      border: 1px solid #30363d;
+      color: #c9d1d9;
+      padding: 8px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .refresh-btn:hover {
+      background: #30363d;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>🔍 LLM Tracker</h1>
+        <p style="color: #8b949e; font-size: 14px; margin-top: 4px;">Mueve rápido, mídelo todo.</p>
+      </div>
+      <div>
+        <button class="refresh-btn" onclick="loadTraces()">↻ Refresh</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <div class="panel">
+        <div class="panel-header">Traces</div>
+        <div class="panel-content">
+          <table>
+            <thead>
+              <tr>
+                <th>Status</th>
+                <th>Name</th>
+                <th>Spans</th>
+                <th>Created</th>
+              </tr>
+            </thead>
+            <tbody id="traces-table">
+              <tr><td colspan="4" class="empty-state">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">Trace Detail</div>
+        <div class="panel-content" id="trace-detail">
+          <div class="empty-state">Select a trace to view details</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let traces = [];
+    let selectedTraceId = null;
+
+    async function loadTraces() {
+      try {
+        const res = await fetch('/api/traces?limit=50');
+        const data = await res.json();
+        traces = data.data;
+        renderTraces();
+      } catch (err) {
+        console.error('Failed to load traces:', err);
+      }
+    }
+
+    function getTraceStatus(trace) {
+      if (!trace.spans || trace.spans.length === 0) return 'success';
+      const hasRunning = trace.spans.some(s => s.status === 'running');
+      const hasError = trace.spans.some(s => s.status === 'error');
+      if (hasRunning) return 'running';
+      if (hasError) return 'error';
+      return 'success';
+    }
+
+    function formatDate(dateStr) {
+      const date = new Date(dateStr);
+      return date.toLocaleString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    function renderTraces() {
+      const tbody = document.getElementById('traces-table');
+
+      if (traces.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="empty-state">No traces yet</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = traces.map(trace => `
+        <tr onclick="selectTrace('${trace.id}')" class="${selectedTraceId === trace.id ? 'selected' : ''}">
+          <td><span class="status ${getTraceStatus(trace)}"></span></td>
+          <td>${escapeHtml(trace.name)}</td>
+          <td>-</td>
+          <td>${formatDate(trace.created_at)}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function selectTrace(id) {
+      selectedTraceId = id;
+      renderTraces();
+
+      try {
+        const res = await fetch(`/api/traces/${id}`);
+        const trace = await res.json();
+        renderTraceDetail(trace);
+      } catch (err) {
+        console.error('Failed to load trace:', err);
+      }
+    }
+
+    function renderTraceDetail(trace) {
+      const container = document.getElementById('trace-detail');
+
+      const totalTokens = trace.spans.reduce((acc, s) => {
+        return acc + (s.tokens_input || 0) + (s.tokens_output || 0);
+      }, 0);
+
+      const totalLatency = trace.spans.reduce((acc, s) => acc + (s.latency_ms || 0), 0);
+
+      container.innerHTML = `
+        <div class="detail-section">
+          <div class="detail-label">Trace Info</div>
+          <div style="display: flex; gap: 24px; margin-bottom: 12px;">
+            <div><strong>Name:</strong> ${escapeHtml(trace.name)}</div>
+            <div><strong>ID:</strong> ${trace.id.slice(0, 8)}...</div>
+          </div>
+          <div style="display: flex; gap: 24px;">
+            <div class="tokens">Tokens: ${totalTokens}</div>
+            <div class="latency">Latency: ${totalLatency}ms</div>
+            <div>Spans: ${trace.spans.length}</div>
+          </div>
+        </div>
+
+        ${trace.input && Object.keys(trace.input).length > 0 ? `
+        <div class="detail-section">
+          <div class="detail-label">Input</div>
+          <div class="detail-value">${escapeHtml(JSON.stringify(trace.input, null, 2))}</div>
+        </div>
+        ` : ''}
+
+        ${trace.output && Object.keys(trace.output).length > 0 ? `
+        <div class="detail-section">
+          <div class="detail-label">Output</div>
+          <div class="detail-value">${escapeHtml(JSON.stringify(trace.output, null, 2))}</div>
+        </div>
+        ` : ''}
+
+        <div class="detail-section">
+          <div class="detail-label">Spans (${trace.spans.length})</div>
+          ${trace.spans.length === 0 ? '<div class="empty-state">No spans</div>' :
+            trace.spans.map(span => `
+              <div class="span-item">
+                <div class="span-header">
+                  <span class="status ${span.status}"></span>
+                  <span class="span-name">${escapeHtml(span.name)}</span>
+                  <span class="span-type ${span.type}">${span.type}</span>
+                </div>
+                <div class="span-meta">
+                  ${span.model ? `<span>Model: ${span.model}</span>` : ''}
+                  ${span.tokens_input ? `<span class="tokens">↓ ${span.tokens_input}</span>` : ''}
+                  ${span.tokens_output ? `<span class="tokens">↑ ${span.tokens_output}</span>` : ''}
+                  ${span.latency_ms ? `<span class="latency">${span.latency_ms}ms</span>` : ''}
+                </div>
+                ${span.input && Object.keys(span.input).length > 0 ? `
+                  <details style="margin-top: 8px;">
+                    <summary style="cursor: pointer; color: #8b949e; font-size: 12px;">Input</summary>
+                    <div class="detail-value" style="margin-top: 8px;">${escapeHtml(JSON.stringify(span.input, null, 2))}</div>
+                  </details>
+                ` : ''}
+                ${span.output && Object.keys(span.output).length > 0 ? `
+                  <details style="margin-top: 8px;">
+                    <summary style="cursor: pointer; color: #8b949e; font-size: 12px;">Output</summary>
+                    <div class="detail-value" style="margin-top: 8px;">${escapeHtml(JSON.stringify(span.output, null, 2))}</div>
+                  </details>
+                ` : ''}
+              </div>
+            `).join('')
+          }
+        </div>
+      `;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // Initial load
+    loadTraces();
+
+    // Auto-refresh every 5 seconds
+    setInterval(loadTraces, 5000);
+  </script>
+</body>
+</html>
